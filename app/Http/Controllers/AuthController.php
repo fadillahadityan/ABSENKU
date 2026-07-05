@@ -30,6 +30,7 @@ class AuthController extends Controller
 
     public function LoginAdmin(Request $request)
     {
+        // Kembali ke setelan asli: membaca input email dari form HTML
         if(Auth::guard('admin')->attempt([
             'email' => $request -> email,
             'password' => $request->password,
@@ -40,7 +41,6 @@ class AuthController extends Controller
            }
     }
 
-
     public function LogoutAdmin()
     {
         if(Auth::guard('admin')->check()){
@@ -49,4 +49,3 @@ class AuthController extends Controller
         }
     }
 }
-

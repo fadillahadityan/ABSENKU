@@ -3,12 +3,12 @@
 @section('header')
 <div class="appHeader bg-primary text-light">
     <div class="left">
-        <a href="{{'dashboard'}}" class="headerButton goBack">
+        <a href="/absen/izin" class="headerButton goBack">
             <ion-icon name="chevron-back-outline"></ion-icon>
         </a>
-        <div class="pageTitle">Form Perizinan</div>
-        <div class="right"></div>
     </div>
+    <div class="pageTitle">Form Perizinan</div>
+    <div class="right"></div>
 </div>
 @endsection
 
@@ -52,24 +52,28 @@
         </form>
     </div>
 </div>
-@endsection
 
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script>
-    $('formIzin').submit(function(){
-        var tgl_izin = $('#tgl_izin').val();
-        var status = $('#status').val();
-        var keterang = $('#keterangan').val();
-        if (tgl_izin == ""){
-            alert("Tanggal Izin Harus diisi");
-            return false;
-        } else if(status == ""){
-            alert("Status Izin Harus Diisi");
-            return false;
-        }else if(keterangan == ""){
-            alert("Keterangan Perizinan Harus Diisi");
-            return false;
-        }
-    })
+    $(document).ready(function() {
+        // PERBAIKAN 3: Tambahkan tanda '#' untuk ID form
+        $('#formIzin').submit(function(){
+            var tgl_izin = $('#tgl_izin').val();
+            var status = $('#status').val();
+            // PERBAIKAN 4: Nama variabel disamakan
+            var keterangan = $('#keterangan').val(); 
+            
+            if (tgl_izin == ""){
+                alert("Tanggal Izin Harus diisi");
+                return false;
+            } else if(status == ""){
+                alert("Status Izin Harus Diisi");
+                return false;
+            } else if(keterangan == ""){
+                alert("Keterangan Perizinan Harus Diisi");
+                return false;
+            }
+        });
+    });
 </script>
-
-
+@endsection

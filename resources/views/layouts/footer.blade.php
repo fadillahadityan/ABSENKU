@@ -7,13 +7,12 @@
                 <strong>Dashboard</strong>
             </div>
         </a>
-        <a href="#" class="item {{ request()->is('calendar') ? 'active' : '' }} ">
-            <div class="col">
-                <ion-icon name="calendar-outline" role="img" class="md hydrated"
-                    aria-label="calendar outline"></ion-icon>
-                <strong>Calendar</strong>
-            </div>
-        </a>
+        <a href="/absen/dokumentasi" class="item {{ Request::is('absen/dokumentasi') ? 'active' : '' }}">
+    <div class="col">
+        <ion-icon name="document-text-outline" role="img" class="md hydrated" aria-label="document text outline"></ion-icon>
+        <strong>E-Form</strong>
+    </div>
+</a>
         <a href="/absen/absensi" class="item">
             <div class="col">
                 <div class="action-button large">

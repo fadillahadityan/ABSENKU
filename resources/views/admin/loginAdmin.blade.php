@@ -25,7 +25,7 @@
     <div class="page page-center">
       <div class="container container-tight py-4">
         <div class="text-center mb-4">
-          <a href="." class="navbar-brand navbar-brand-autodark"><img src="{{asset('demo')}}/./static/portal-color.png" height="36" alt=""></a>
+          <a href="." class="navbar-brand navbar-brand-autodark"><img src="{{ asset('assets/img/logo-bps.png') }}" height="70" alt="Logo BPS"></a>
         </div>
         <div class="card card-md">
           <div class="card-body">

@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Public;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use App\Models\Absen;
@@ -19,11 +18,23 @@ use Illuminate\Support\Facades\Redirect;
 
 class AbsensiController extends Controller
 {
+    private function hitungJarak($lat1, $lon1, $lat2, $lon2)
+    {
+        $theta = $lon1 - $lon2;
+        $miles = (sin(deg2rad($lat1)) * sin(deg2rad($lat2))) + (cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * cos(deg2rad($theta)));
+        $miles = acos($miles);
+        $miles = rad2deg($miles);
+        $miles = $miles * 60 * 1.1515;
+        $kilometers = $miles * 1.609344;
+        $meters = $kilometers * 1000;
+        return $meters;
+    }
+
     public function AbsensiKaryawan()
     {
         $today =  date("Y-m-d");
         $nip = Auth::guard('karyawan')->user()->NIP;
-        $cek = DB::table('absen')->where('tgl_absen', $today)->where('NIP', $nip)->count();
+        $cek = DB::table('absen')->where('tgl_absen', $today)->where('nip', $nip)->count();
         return view ('absen.absensi', compact('cek'));
     }
 
@@ -35,7 +46,6 @@ class AbsensiController extends Controller
         ]);
 
         if ($validator->fails()) {
-            // Validasi gagal, kembalikan respons yang sesuai
             return response()->json(['error' => 'Data tidak valid'], 400);
         }
 
@@ -44,74 +54,86 @@ class AbsensiController extends Controller
         $jam = $request->formattedTime;
         $lokasi = $request->lokasi;
         $image = $request->image;
-        $folderPath = 'foto-absensi';
-        $formatName = $nip . "-" . $tgl_presensi;
+        
         $image_parts = explode(";base64", $image);
         $image_base64 = base64_decode($image_parts[1]);
-        $fileName = $formatName . ".png";
-        $file = 'public/' . $folderPath . '/' . $fileName;
 
-        $cek = DB::table('absen')->where('tgl_absen', $tgl_presensi)->where('NIP', $nip)->count();
+        $lokasi_user = explode(',', str_replace(' ', '', $lokasi));
+        $lat_user = (float) $lokasi_user[0];
+        $long_user = (float) $lokasi_user[1];
+
+        $lat_kantor = -6.229728;   
+        $long_kantor = 106.745610; 
+        $radius_diizinkan = 90000000000; 
+
+        $jarak_meter = $this->hitungJarak($lat_kantor, $long_kantor, $lat_user, $long_user);
+
+        if ($jarak_meter > $radius_diizinkan) {
+            return response()->json(['error' => 'Tidak dapat absen di luar radius kantor!'], 400);
+        }
+
+        $cek = DB::table('absen')->where('tgl_absen', $tgl_presensi)->where('nip', $nip)->count();
+        
         if ($cek > 0) {
+            $fileNameOut = $nip . "-" . $tgl_presensi . "-out.png";
+            
+            // JALAN PINTAS: Langsung arahkan path ke folder public/foto-absensi/
+            $fileOut = public_path('foto-absensi/' . $fileNameOut);
+
             $data_pulang = [
                 'jam_out' => $jam,
-                'foto_out' => $fileName,
-                'location_out' => $lokasi,
+                'foto_out' => $fileNameOut,
+                'lokasi_keluar' => $lokasi,
             ];
-            $update = DB::table('absen')->where('tgl_absen', $tgl_presensi)->where('NIP', $nip)->update($data_pulang);
+            $update = DB::table('absen')->where('tgl_absen', $tgl_presensi)->where('nip', $nip)->update($data_pulang);
 
             if ($update) {
+                // JALAN PINTAS: Simpan data base64 menjadi gambar langsung ke folder public
+                file_put_contents($fileOut, $image_base64);
                 return response()->json(['success' => true, 'type' => 'out'], 200);
-                Storage::put($file, $image_base64);
             } else {
-                echo 1;
+                return response()->json(['error' => 'Gagal update absen pulang'], 500);
             }
         } else {
-            // Cek apakah sudah lewat jam 08:00 pagi
+            $fileNameIn = $nip . "-" . $tgl_presensi . "-in.png";
+            
+            // JALAN PINTAS: Langsung arahkan path ke folder public/foto-absensi/
+            $fileIn = public_path('foto-absensi/' . $fileNameIn);
+
             $jam_pagi = strtotime("08:00:00");
             $jam_absen = strtotime($jam);
 
             if ($jam_absen > $jam_pagi) {
                 $status = 'Terlambat';
-
-                // Menghitung keterlambatan dalam menit
                 $keterlambatan_menit = round(($jam_absen - $jam_pagi) / 60);
-                $data['keterlambatan'] = $keterlambatan_menit;
+
+                if ($keterlambatan_menit > 200000) {
+                    return response()->json(['error' => 'Maaf, Anda terlambat lebih dari 20 menit.'], 400);
+                }
             } else {
                 $status = 'Tepat Waktu';
             }
 
             $data = [
-                'NIP' => $nip,
+                'nip' => $nip,
                 'tgl_absen' => $tgl_presensi,
                 'jam_in' => $jam,
-                'foto_in' => $fileName,
-                'location' => $lokasi,
+                'foto_in' => $fileNameIn,
+                'lokasi_masuk' => $lokasi, 
                 'status' => $status, 
-                'keterlambatan' => $keterlambatan_menit, 
             ];
 
-            try {
-                // Simpan ke database menggunakan model Eloquent
-                $result = Absen::create($data);
+            $result = DB::table('absen')->insert($data);
 
-                // Simpan file
-                Storage::put($file, $image_base64);
-
-                if ($result) {
-                    // Berhasil
-                    return response()->json(['success' => true], 200);
-                } else {
-                    // Gagal
-                    return response()->json(['error' => 'Gagal menyimpan data ke database'], 500);
-                }
-            } catch (\Exception $e) {
-                // Tangani kesalahan
-                return response()->json(['error' => 'Gagal menyimpan data. Pesan kesalahan: ' . $e->getMessage()], 500);
+            if ($result) {
+                // JALAN PINTAS: Simpan data base64 menjadi gambar langsung ke folder public
+                file_put_contents($fileIn, $image_base64);
+                return response()->json(['success' => true], 200);
+            } else {
+                return response()->json(['error' => 'Gagal menyimpan data'], 500);
             }
         }
     }
-
 
     public function editProfil()
     {
@@ -123,38 +145,77 @@ class AbsensiController extends Controller
     public function updateProfil(Request $request)
     {
         $nip = Auth::guard('karyawan')->user()->NIP;
-        $namaLengkap = $request->nama_lengkap;
-        $no_hp = $request->no_hp;   
-        $password = Hash::make($request->password);
-        $karyawan = DB::table('pegawai')->where('NIP', $nip)->first();
-        if($request->hasFile('foto')){
+        $data = [];
+
+        if (!empty($request->nama_lengkap)) {
+            $data['nama_lengkap'] = $request->nama_lengkap;
+        } elseif (!empty($request->nama)) {
+            $data['nama_lengkap'] = $request->nama;
+        }
+
+        if (!empty($request->no_hp)) {
+            $data['no_hp'] = $request->no_hp;
+        }
+
+        if ($request->hasFile('foto')) {
             $foto = $nip . "." . $request->file('foto')->getClientOriginalExtension();
-        }else{
-            $foto = $karyawan->foto;
+            // JALAN PINTAS ANTI ERROR: Memindahkan foto langsung ke folder public
+            $request->file('foto')->move(public_path('uploads/karyawan'), $foto);
+            $data['foto'] = $foto;
         }
-        if(!empty($request->password)){
-            $data = [
-                'nama_lengkap' => $namaLengkap,
-                'no_hp' => $no_hp,
-                'foto' => $foto
-            ];
-        }else{
-            $data = [
-                'nama_lengkap' => $namaLengkap,
-                'no_hp' => $no_hp,
-                'password' => $password,
-                'foto' => $foto
-            ];
+
+        if (!empty($request->password)) {
+            $data['password'] = Hash::make($request->password);
         }
-        $update = DB::table('pegawai')->where('NIP', $nip)->update($data);
-        if($update){
-            if($request->hasFile('foto')){
-               $folderPath = "public/uploads/karyawan/";
-               $request->file('foto')->storeAs($folderPath, $foto);
-            }
-            return Redirect::back()->with(['success' => 'Data Profil Berhasil Diupdate']);
-        }else{
-            return Redirect::back()->with(['error' => 'Data Profil Gagal Diupdate']);
+
+        if (empty($data)) {
+            return Redirect::back()->with(['error' => 'Tidak ada data yang diubah.']);
+        }
+
+        try {
+            DB::table('pegawai')->where('NIP', $nip)->update($data);
+            return Redirect::back()->with(['success' => 'Data Profil & Nomor HP Berhasil Diupdate!']);
+        } catch (\Exception $e) {
+            return Redirect::back()->with(['error' => 'Terjadi kesalahan saat menyimpan data: ' . $e->getMessage()]);
+        }
+    }
+
+    // =======================================================
+    // E-FORM DOKUMENTASI HARIAN
+    // =======================================================
+    public function formDokumentasi()
+    {
+        return view('absen.formDokumentasi');
+    }
+
+    public function saveDokumentasi(Request $request)
+    {
+        $nip = Auth::guard('karyawan')->user()->NIP;
+        $tgl_sekarang = date('Y-m-d');
+
+        $request->validate([
+            'kegiatan' => 'required',
+            'foto' => 'image|mimes:jpeg,png,jpg|max:2048'
+        ]);
+
+        $data = [
+            'nip' => $nip,
+            'tgl_dokumentasi' => $tgl_sekarang,
+            'kegiatan' => $request->kegiatan,
+        ];
+
+        if ($request->hasFile('foto')) {
+            $nama_foto = "DOC-" . $nip . "-" . time() . "." . $request->file('foto')->getClientOriginalExtension();
+            $request->file('foto')->move(public_path('uploads/dokumentasi'), $nama_foto);
+            $data['foto'] = $nama_foto;
+        }
+
+        $save = DB::table('dokumentasi_harian')->insert($data);
+
+        if ($save) {
+            return redirect('/dashboard')->with(['success' => 'Dokumentasi kegiatan harian berhasil disimpan!']);
+        } else {
+            return Redirect::back()->with(['error' => 'Gagal menyimpan data dokumentasi harian.']);
         }
     }
 
@@ -175,50 +236,14 @@ class AbsensiController extends Controller
         $perizinan = new ModelIzin;
         $nip = Auth::guard('karyawan')->user()->NIP;
         
-        $tgl_izin = $request->tgl_izin;
-        $status = $request->status;
-        $keterangan = $request->keterangan;
-        $karyawan = ModelKaryawan::where('NIP', $nip)->first();
-
-        if ($karyawan) {
-            $email = $karyawan->email;
-
-            // Langsung menyimpan email ke dalam satu variabel
-            $emailVariable = $email;
-
-            // Sekarang $emailVariable berisi nilai dari kolom 'email' untuk karyawan dengan NIP yang sesuai
-            // Lakukan sesuatu dengan $emailVariable, misalnya tampilkan atau gunakan untuk keperluan lainnya
-        } else {
-            // Handle jika karyawan dengan NIP yang diberikan tidak ditemukan
-        }
-
         $data = [
             'NIP' => $nip,
-            'tgl_izin' => $tgl_izin,
-            'status' => $status,
-            'keterangan' => $keterangan,
+            'tgl_izin' => $request->tgl_izin,
+            'status' => $request->status,
+            'keterangan' => $request->keterangan,
         ];
 
-        $mailAdmin = 'aiminnur1@gmail.com';
-
         $save = DB::table('perizinan')->insert($data);
-
-
-        try {
-            // Kirim email pemberitahuan ke admin
-            Mail::to($mailAdmin)->send(new PemberitahuanIzin($perizinan));
-        } catch (\Swift_TransportException $e) {
-            // Terjadi kesalahan pengiriman email
-            return redirect('/absen/izin')->with(['error' => 'Pemberitahuan Email Gagal dikirimkan, pastikan email karyawan email yang aktif']);
-        }
-
-        try {
-            // Kirim email konfirmasi ke calon santri
-            Mail::to($emailVariable)->send(new SavePerizinan($perizinan));
-        } catch (\Swift_TransportException $e) {
-            // Terjadi kesalahan pengiriman email
-            return redirect('/absen/izin')->with(['error' => 'Pemberitahuan Email Gagal dikirimkan, pastikan email karyawan email yang aktif']);
-        }
 
         if ($save) {
             return redirect('/absen/izin')->with(['success' => 'Data Berhasil Disimpan']);

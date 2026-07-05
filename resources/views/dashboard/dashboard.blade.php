@@ -1,16 +1,14 @@
 @extends('layouts.absen')
+
 @section('content')
 <div id="appCapsule">
         <div class="section" id="user-section">
             <div id="user-detail">
                 <div class="avatar">
-                    @if(!empty(Auth::guard('karyawan')->user()->foto))
-                    @php
-                        $path = Storage::url('uploads/karyawan/' .Auth::guard('karyawan')->user()->foto);
-                    @endphp
-                    <img src="{{url($path)}}" alt="avatar" class="imaged w64 rounded">
+                    @if(!empty($karyawan->foto))
+                        <img src="{{ asset('uploads/karyawan/' . $karyawan->foto) }}?v={{ time() }}" alt="avatar" class="imaged w64 rounded" style="height: 64px; width: 64px; object-fit: cover;">
                     @else
-                    <img src="{{asset('assets/img/sample/avatar/avatar1.jpg')}}" alt="avatar" class="imaged w64 rounded">
+                        <img src="{{ asset('assets/img/sample/avatar/avatar1.jpg') }}" alt="avatar" class="imaged w64 rounded" style="height: 64px; width: 64px; object-fit: cover;">
                     @endif
                 </div>
                 <div id="user-info">
@@ -36,51 +34,10 @@
                             </div>
                         </div>
                     </div>
-                    {{-- <div class="list-menu">
-                        <div class="item-menu text-center">
-                            <div class="menu-icon">
-                                <a href="/editProfile" class="green" style="font-size: 40px;">
-                                    <ion-icon name="person-sharp"></ion-icon>
-                                </a>
-                            </div>
-                            <div class="menu-name">
-                                <span class="text-center">Profil</span>
-                            </div>
-                        </div>
-                        <div class="item-menu text-center">
-                            <div class="menu-icon">
-                                <a href="" class="danger" style="font-size: 40px;">
-                                    <ion-icon name="calendar-number"></ion-icon>
-                                </a>
-                            </div>
-                            <div class="menu-name">
-                                <span class="text-center">Cuti</span>
-                            </div>
-                        </div>
-                        <div class="item-menu text-center">
-                            <div class="menu-icon">
-                                <a href="" class="warning" style="font-size: 40px;">
-                                    <ion-icon name="document-text"></ion-icon>
-                                </a>
-                            </div>
-                            <div class="menu-name">
-                                <span class="text-center">Histori</span>
-                            </div>
-                        </div>
-                        <div class="item-menu text-center">
-                            <div class="menu-icon">
-                                <a href="" class="orange" style="font-size: 40px;">
-                                    <ion-icon name="location"></ion-icon>
-                                </a>
-                            </div>
-                            <div class="menu-name">
-                                Lokasi
-                            </div>
-                        </div>
-                    </div> --}}
                 </div>
             </div>
         </div>
+        
         <div class="section mt-2" id="presence-section">
             <div class="todaypresence">
                 <h4 style="margin-top: 90px">Absensi Hari ini {{ $dayName}}, {{date('d-m-Y')}}</h4>
@@ -123,7 +80,7 @@
                 <div class="row">
                     <div class="col-3">
                         <div class="card">
-                            <div class="card-body text-center" style="padding: 16px 12px !impoertant">
+                            <div class="card-body text-center" style="padding: 16px 12px !important">
                                 <span class="badge bg-danger" style="position:absolute; top:5px; right:10px; font-size:0.6rem; 
                                 z-index:999">{{ $rekapPresensi->jml_hadir }}</span>
                                 <ion-icon name="body-outline" style="font-size:1.6rem;" class="text-primary"></ion-icon>
@@ -134,7 +91,7 @@
                     </div>
                     <div class="col-3">
                         <div class="card">
-                            <div class="card-body text-center" style="padding: 16px 12px !impoertant">
+                            <div class="card-body text-center" style="padding: 16px 12px !important">
                                 <span class="badge bg-danger" style="position:absolute; top:5px; right:10px; font-size:0.6rem; 
                                 z-index:999">{{ $rekapIzin->jmlhIzin }}</span>
                                 <ion-icon name="newspaper-outline" style="font-size:1.6rem;" class="text-success"></ion-icon>
@@ -145,7 +102,7 @@
                     </div>
                     <div class="col-3">
                         <div class="card">
-                            <div class="card-body text-center" style="padding: 16px 12px !impoertant">
+                            <div class="card-body text-center" style="padding: 16px 12px !important">
                                 <span class="badge bg-danger" style="position:absolute; top:5px; right:10px; font-size:0.6rem; 
                                 z-index:999">{{ $rekapIzin->jmlhSakit }}</span>
                                 <ion-icon name="medkit-outline" style="font-size:1.6rem;" class="text-warning"></ion-icon>
@@ -156,7 +113,7 @@
                     </div>
                     <div class="col-3">
                         <div class="card">
-                            <div class="card-body text-center" style="padding: 16px 12px !impoertant">
+                            <div class="card-body text-center" style="padding: 16px 12px !important">
                                 <span class="badge bg-danger" style="position:absolute; top:5px; right:10px; font-size:0.6rem; 
                                 z-index:999">{{ $telat->jml_telat }}</span>
                                 <ion-icon name="timer-outline" style="font-size:1.6rem;" class="text-danger"></ion-icon>
@@ -167,6 +124,7 @@
                     </div>
                 </div>
             </div>
+            
             <div class="presencetab mt-2">
                 <div class="tab-pane fade show active" id="pilled" role="tabpanel">
                     <ul class="nav nav-tabs style1" role="tablist">

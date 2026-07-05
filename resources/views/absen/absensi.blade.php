@@ -1,16 +1,15 @@
 @extends('layouts.absen')
+
 @section('header')
-<!-- App Header -->
 <div class="appHeader bg-primary text-light">
-        <div class="left">
-            <a href="/dashboard" class="headerButton goBack">
-                <ion-icon name="chevron-back-outline"></ion-icon>
-            </a>
-        </div>
+    <div class="left">
+        <a href="/dashboard" class="headerButton goBack">
+            <ion-icon name="chevron-back-outline"></ion-icon>
+        </a>
+    </div>
     <div class="pageTitle">Absensi</div>
     <div class="right"></div>
 </div>
-    <!-- * App Header -->
 @endsection
 
 <style>
@@ -25,17 +24,9 @@
     #map { height: 180px; }
 </style>
 
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-crossorigin=""/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-<script src="sweetalert2.all.min.js"></script>
-<script src="sweetalert2.min.js"></script>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-crossorigin=""></script>
-<link rel="stylesheet" href="sweetalert2.min.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 
 @section('content')
 <div class="row" style="margin-top:70px">
@@ -76,7 +67,7 @@ crossorigin=""></script>
         jpeg_quality : 80
     });
 
-    Webcam.attach('.webcam')
+    Webcam.attach('.webcam');
 
     var lokasi = document.getElementById('lokasi');
     if(navigator.geolocation){
@@ -91,13 +82,12 @@ crossorigin=""></script>
             attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         }).addTo(map);
         var marker = L.marker([position.coords.latitude, position.coords.longitude]).addTo(map);
-        var circle = L.circle([-5.183721, 119.422279], {
+        var circle = L.circle([-6.229728, 106.745610], {
             color: 'red',
             fillColor: '#f03',
             fillOpacity: 0.5,
             radius: 50
         }).addTo(map);
-
     }
 
     function getCurrentTimeFormatted() {
@@ -108,11 +98,10 @@ crossorigin=""></script>
         return `${hours}:${minutes}:${seconds}`;
     }
 
-    // Menggunakan fungsi tersebut untuk mendapatkan waktu dalam format yang sesuai
     const formattedTime = getCurrentTimeFormatted();
 
     function errorsCallback(){
-
+        alert('Gagal mengambil lokasi GPS. Pastikan izin lokasi aktif!');
     }
 
     $('#takeabsen').click(function(e){
@@ -120,6 +109,7 @@ crossorigin=""></script>
             image = uri;
         });
         var lokasi = $('#lokasi').val();
+        
         $.ajax({
             type : 'POST',
             url : '/absen/saveAbsen/',
@@ -134,30 +124,35 @@ crossorigin=""></script>
                 if(response.success){
                     var message = 'Absen Berhasil! Terima kasih dan Selamat Bekerja';
                     if (response.type === 'out') {
-                        message = 'Absen Pulang Berhasil! Terima kasih dan Selamat Pulang';
+                        message = 'Absen Pulang Berhasil! Terima kasih dan Selamat Istirahat';
                     }
                     Swal.fire({
                         title: 'Notifikasi',
                         text: message,
                         icon: 'success',
                         confirmButtonText: 'Ok'
-                    })
+                    });
                     setTimeout(function(){
                         location.href = '/dashboard';
                     }, 3000);
-                } else {
-                    Swal.fire({
-                        title: 'Absen Gagal!',
-                        text: 'Silahkan coba beberapa saat lagi.',
-                        icon: 'error',
-                        confirmButtonText: 'Ok'
-                    })
                 }
             },
+            error: function(xhr) {
+                var res = xhr.responseJSON;
+                var errorMsg = 'Terjadi kesalahan sistem. Silahkan coba lagi.';
+                
+                if (res && res.error) {
+                    errorMsg = res.error; 
+                }
+
+                Swal.fire({
+                    title: 'Absen Ditolak!',
+                    text: errorMsg,
+                    icon: 'error',
+                    confirmButtonText: 'Ok Mengerti'
+                });
+            }
         });
     });
-
-
-
 </script>
 @endpush

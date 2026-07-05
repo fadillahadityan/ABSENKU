@@ -1,8 +1,6 @@
 @include('admin.layouts.header')
 
-
 <div class="page-wrapper">
-    <!-- Page header -->
     <div class="page-header d-print-none">
       <div class="container-xl">
         <div class="row g-2 align-items-center">
@@ -29,8 +27,8 @@
                                         <span class="input-icon-addon">
                                             <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-calendar-event" width="28" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round"><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M4 5m0 2a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" /><path d="M16 3l0 4" /><path d="M8 3l0 4" /><path d="M4 11l16 0" /><path d="M8 15h2v2h-2z" /></svg>
                                         </span>
-                                        <input type="date" name="search" id="tanggal" value="" class="form-control" placeholder="Tanggal Absesni">
-                                   
+                                        <input type="date" name="search" id="tanggal" value="" class="form-control" placeholder="Tanggal Absensi">
+                                    
                                 </div>
                             </div>
                             <div class="col-1">
@@ -60,30 +58,27 @@
                                     </thead>
 
                                     <tbody id="loadpresensi" class="text-center">
-            
-                                            @foreach ($presensi as $item)
-                                    
-                                            @php
-                                                $foto_in = Storage::url('uploads/absensi/'.$item->foto_in);
-                                                $foto_out = Storage::url('uploads/absensi/'.$item->foto_out);
-                                            @endphp
+                                            @forelse ($presensi as $item)
                                             <tr>
                                                 <td>{{ $item->id }}</td>
-                                                <td>{{ $item->NIP }}</td>
+                                                <td>{{ $item->NIP ?? $item->nip }}</td>
                                                 <td>{{ $item->nama_lengkap }}</td>
                                                 <td>{{ $item->jabatan}}</td>
                                                 <td>{{ $item->jam_in}}</td>
-                                                <td>{{ $item->location}}</td>
-                                                {{-- <td><img src="{{ url($foto_in) }}" class="avatar" alt=""></td> --}}
+                                                <td>{{ $item->lokasi_masuk ?? '-'}}</td>
                                                 <td>{{ $item->jam_out}}</td>
-                                                {{-- <td><img src="{{ url($foto_out) }}" class="avatar" alt=""></td> --}}
-                                                <td>{{ $item->location_out}}</td>
-                                                <td>  <a href="#" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#modal-large{{$item->id}}">
-                                                    Selegkapnya
-                                                  </a></td>
+                                                <td>{{ $item->lokasi_keluar ?? '-'}}</td>
+                                                <td>  
+                                                  <a href="#" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#modal-large{{$item->id}}">
+                                                    Selengkapnya
+                                                  </a>
+                                                </td>
                                             </tr>
-                                            
-                                            @endforeach
+                                            @empty
+                                            <tr>
+                                                <td colspan="9" class="text-center text-muted py-3">Data tidak ditemukan.</td>
+                                            </tr>
+                                            @endforelse
                                     </tbody>
                                 </table>
                             </div>
@@ -96,89 +91,116 @@
 </div>
 
 
-{{-- Modal Detail --}}
-@foreach ($presensi as $item)
-<div class="modal modal-blur fade" id="modal-large{{$item->id}}" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-      <div class="modal-content">
-        <div class="modal-header">
-          <script  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-            integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-            crossorigin="">
-          </script>
-
-          <h5 class="modal-title">Detail Absensi <b>{{$item->nama_lengkap}}</b> ->
-            @if ($item->status == 'Tepat Waktu')
-                <span class="badge bg-lime-lt">Tepat Waktu</span>
-            @elseif ($item->status == 'Terlambat')
-                <span class="badge bg-red-lt">Terlambat {{$item->keterlambatan}} Menit</span>
-            @endif
-          </h5>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-         <div class="container">
-            <div class="row">
-                <div class="col-lg-12">
-                  
-                    <div class="card">
-                      <div class="row row-0">
-                        <div class="col-3 order-md-last">
-                          <!-- Photo -->
-                        
-                         <img src="{{ url('storage/foto-absensi/' . $item->foto_in) }}" class="w-100 h-100 object-cover card-img-end" alt="Foto Absen Masuk"/>
-                        </div>
-                        <div class="col">
-                          <div class="card-body">
-                            <h3 class="card-title">Jam Masuk : {{$item->jam_in}}</h3>
-                            <h3 class="card-title">Lokasi Absen Masuk : <a style=" color: #007bff; text-decoration: underline;" href="https://www.google.com/search?q={{$item->location}}" target=_blank> Lihat Disini</a> </h3>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+{{-- Modal Detail dengan Path Foto Langsung ke Public --}}
+@if(is_iterable($presensi))
+    @foreach ($presensi as $item)
+    <div class="modal modal-blur fade" id="modal-large{{$item->id}}" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+            <div class="modal-content border-0 shadow-lg rounded-3">
+                
+                <div class="modal-header bg-primary text-white" style="border-top-left-radius: 0.5rem; border-top-right-radius: 0.5rem;">
+                    <h5 class="modal-title mb-0 fs-3 fw-bold">
+                        Detail Absensi: {{ $item->nama_lengkap }}
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="col-lg-12 mt-5">
-                    <div class="card">
-                      <div class="row row-0">
-                        <div class="col-3 order-md-last">
-                          <!-- Photo -->
-                          <img src="{{ url('storage/foto-absensi/' . $item->foto_out) }}" class="w-100 h-100 object-cover card-img-end" alt="Foto Absen Pulang"/>
-                        </div>
-                        <div class="col">
-
-                          <div class="card-body">
-                           
-                            <h3 class="card-title">Jam Pulang : {{$item->jam_out}}</h3>
-                            <h3 class="card-title">Lokasi Absen Pulang : <a style=" color: #007bff; text-decoration: underline;" href="https://www.google.com/search?q={{$item->location_out}}" target=_blank> Lihat Disini</a></h3>
-                          </div>
-                        </div>
-                      </div>
+                
+                <div class="modal-body bg-light p-3">
+                    <div class="text-center mb-3">
+                        @if ($item->status == 'Tepat Waktu')
+                            <span class="badge bg-success px-3 py-2 fs-5 rounded-pill shadow-sm">Kehadiran: Tepat Waktu</span>
+                        @elseif ($item->status == 'Terlambat')
+                            <span class="badge bg-danger px-3 py-2 fs-5 rounded-pill shadow-sm">Terlambat: {{$item->keterlambatan ?? 0}} Menit</span>
+                        @else
+                            <span class="badge bg-secondary px-3 py-2 fs-5 rounded-pill shadow-sm">Status: {{ $item->status ?? 'Tidak Diketahui' }}</span>
+                        @endif
                     </div>
-                  </div>
-                  <div class="col-12">
+
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <div class="card h-100 border-0 shadow-sm overflow-hidden">
+                                <div class="card-header bg-success-lt text-center py-2 border-0">
+                                    <h3 class="card-title m-0 text-success fw-bold w-100 fs-4">ABSEN MASUK</h3>
+                                </div>
+                                <div class="bg-dark text-center" style="height: 180px; overflow: hidden; position: relative;">
+                                    @if(!empty($item->foto_in))
+                                        <img src="{{ asset('foto-absensi/' . $item->foto_in) }}" class="w-100 h-100" style="object-fit: cover;" alt="Foto Masuk" onerror="this.onerror=null;this.src='https://via.placeholder.com/400x180/e9ecef/6c757d?text=Gambar+Tidak+Tersedia';">
+                                    @else
+                                        <div class="d-flex align-items-center justify-content-center h-100 w-100 text-white-50 bg-secondary">
+                                            Belum Ada Foto Masuk
+                                        </div>
+                                    @endif
+                                </div>
+                                <div class="card-body text-center p-2">
+                                    <h2 class="fw-bold text-dark mb-0">{{$item->jam_in ?? '--:--:--'}}</h2>
+                                    <p class="text-muted mb-2" style="font-size: 0.85rem;">Waktu Masuk</p>
+                                    @if(!empty($item->lokasi_masuk))
+                                        <a href="https://www.google.com/search?q={{$item->lokasi_masuk}}" target="_blank" class="btn btn-sm btn-outline-success w-100 rounded-pill">Buka Peta Lokasi</a>
+                                    @else
+                                        <button class="btn btn-sm btn-secondary w-100 rounded-pill" disabled>Lokasi Kosong</button>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-md-6">
+                            <div class="card h-100 border-0 shadow-sm overflow-hidden">
+                                <div class="card-header bg-danger-lt text-center py-2 border-0">
+                                    <h3 class="card-title m-0 text-danger fw-bold w-100 fs-4">ABSEN PULANG</h3>
+                                </div>
+                                <div class="bg-dark text-center" style="height: 180px; overflow: hidden; position: relative;">
+                                    @if(!empty($item->foto_out))
+                                        <img src="{{ asset('foto-absensi/' . $item->foto_out) }}" class="w-100 h-100" style="object-fit: cover;" alt="Foto Pulang" onerror="this.onerror=null;this.src='https://via.placeholder.com/400x180/e9ecef/6c757d?text=Gambar+Tidak+Tersedia';">
+                                    @else
+                                        <div class="d-flex align-items-center justify-content-center h-100 w-100 text-white-50 bg-secondary">
+                                            Belum Ada Foto Pulang
+                                        </div>
+                                    @endif
+                                </div>
+                                <div class="card-body text-center p-2">
+                                    <h2 class="fw-bold text-dark mb-0">{{$item->jam_out ?? '--:--:--'}}</h2>
+                                    <p class="text-muted mb-2" style="font-size: 0.85rem;">Waktu Pulang</p>
+                                    @if(!empty($item->lokasi_keluar))
+                                        <a href="https://www.google.com/search?q={{$item->lokasi_keluar}}" target="_blank" class="btn btn-sm btn-outline-danger w-100 rounded-pill">Buka Peta Lokasi</a>
+                                    @else
+                                        <button class="btn btn-sm btn-secondary w-100 rounded-pill" disabled>Lokasi Kosong</button>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                     @php
-                      $totalJam = DB::table('absen')->where('id', $item->id)
-                                ->sum(DB::raw('TIME_TO_SEC(TIMEDIFF(jam_out, jam_in)) / 60'));
+                        $totalJam = 0;
+                        if(!empty($item->jam_in) && !empty($item->jam_out)) {
+                            $totalJam = DB::table('absen')->where('id', $item->id)
+                                        ->sum(DB::raw('TIME_TO_SEC(TIMEDIFF(jam_out, jam_in)) / 60'));
+                        }
                     @endphp
-                    <p class="text-center text-muted mt-4">Karyawan berada di tempat kerja selama <b>{{number_format($totalJam)}}</b> Menit</p>
-                  </div>
+                    
+                    <div class="alert alert-info mt-3 mb-0 border-0 shadow-sm text-center py-2">
+                        <div class="d-flex justify-content-center align-items-center">
+                            <h4 class="alert-title m-0">Karyawan berada di tempat kerja selama <strong>{{ number_format($totalJam) }} Menit</strong></h4>
+                        </div>
+                    </div>
+
+                </div>
+                
+                <div class="modal-footer bg-white border-top-0 rounded-bottom-3 py-2">
+                    <button type="button" class="btn btn-primary w-100 rounded-pill" data-bs-dismiss="modal">Tutup</button>
+                </div>
             </div>
-         </div>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn me-auto" data-bs-dismiss="modal">Close</button>
-          <button type="button" class="btn btn-primary" data-bs-dismiss="modal">OK</button>
-        </div>
-      </div>
     </div>
-  </div>
-@endforeach
+    @endforeach
+@endif
 
 <style>
   #map { height: 180px; }
   #mapPulang { height: 180px; }
 </style>
 
-
 @include('admin.layouts.footer')
 @include('admin.layouts.script')
+<script src="https://cdn.jsdelivr.net/npm/@tabler/core@1.0.0-beta19/dist/js/tabler.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>

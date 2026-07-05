@@ -1,36 +1,66 @@
 <?php
 
-use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
+namespace App\Http\Controllers;
 
-class CreateUsersTable extends Migration
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+
+class AuthController extends Controller
 {
-    /**
-     * Run the migrations.
-     *
-     * @return void
-     */
-    public function up()
+    public function LoginKaryawan(Request $request)
     {
-        Schema::create('users', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('email')->unique();
-            $table->timestamp('email_verified_at')->nullable();
-            $table->string('password');
-            $table->rememberToken();
-            $table->timestamps();
-        });
+        if(Auth::guard('karyawan')->attempt([
+            'NIP' => $request->NIP,
+            'password' => $request->password,
+        ])){
+            return redirect('/dashboard');
+        }else{
+            return redirect('/')->with(['warning' => 'NIP atau Password Anda tidak terdaftar.']);
+        }
     }
 
-    /**
-     * Reverse the migrations.
-     *
-     * @return void
-     */
-    public function down()
+    public function LogoutKaryawan()
     {
-        Schema::dropIfExists('users');
+        if(Auth::guard('karyawan')->check()){
+            Auth::guard('karyawan')->logout();
+            return redirect('/');
+        }
+    }
+
+    public function LoginAdmin(Request $request)
+    {
+        // Antisipasi: Ambil input NIP baik ketika dikirim dengan huruf besar (NIP) maupun kecil (nip)
+        $inputNip = $request->NIP ?? $request->nip;
+
+        // Paksa tipe data NIP menjadi String murni agar cocok dengan varchar(255) di DB
+        $strNip = (string) $inputNip;
+
+        // Eksekusi autentikasi dengan parameter yang sudah disterilkan
+        if(Auth::guard('admin')->attempt([
+            'nip' => $strNip, 
+            'password' => $request->password,
+        ])){
+            return redirect('/dashboardAdmin');
+        }
+
+        // Jalur alternatif darurat: Jika guard 'admin' gagal karena konfigurasi internal laravel, 
+        // kita tes langsung menggunakan default guard 'web' yang membaca tabel users
+        if(Auth::guard('web')->attempt([
+            'nip' => $strNip, 
+            'password' => $request->password,
+        ])){
+            return redirect('/dashboardAdmin');
+        }
+
+        return redirect('/portal')->with(['warning' => 'NIP atau Password Anda tidak terdaftar.']);
+    }
+
+    public function LogoutAdmin()
+    {
+        if(Auth::guard('admin')->check()){
+            Auth::guard('admin')->logout();
+            return redirect('/portal')->with(['sukses' => 'Anda Berhasil Logout.']);
+        }
     }
 }
