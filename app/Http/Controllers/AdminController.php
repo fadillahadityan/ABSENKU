@@ -12,11 +12,11 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Facades\Mail;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\Auth;
 
 class AdminController extends Controller
 {
     public function dashboard(){
-        // Set zona waktu agar akurat dengan waktu lokal (WIB)
         date_default_timezone_set('Asia/Jakarta');
         
         $date = date("Y-m-d");
@@ -24,8 +24,7 @@ class AdminController extends Controller
         $tahun = date("Y");
         
         $pegawai = DB::table('pegawai')->count();
-       
-        // LOGIKA ABSENSI
+        
         $absenDay = DB::table('absen')
         ->whereDate('tgl_absen', $date)
         ->count();
@@ -35,7 +34,6 @@ class AdminController extends Controller
         ->whereYear('tgl_absen', $tahun)
         ->count();
 
-        // LOGIKA TERLAMBAT
         $telat = "Terlambat";
         $telatDay = DB::table('absen')
         ->where('status', $telat)
@@ -48,7 +46,6 @@ class AdminController extends Controller
         ->whereYear('tgl_absen', $tahun)
         ->count();
 
-        // LOGIKA TEPAT WAKTU
         $ontime = "Tepat Waktu";
         $ontimeDay = DB::table('absen')
         ->where('status', $ontime)
@@ -61,7 +58,6 @@ class AdminController extends Controller
         ->whereYear('tgl_absen', $tahun)
         ->count();
 
-        // LOGIKA IZIN
         $izin = "Izin";
         $pegawaiIzin = DB::table('perizinan')
         ->where('status', $izin)
@@ -74,7 +70,6 @@ class AdminController extends Controller
         ->whereYear('tgl_izin', $tahun)
         ->count();
 
-        // LOGIKA SAKIT
         $sakit = "Sakit";
         $pegawaiSakit = DB::table('perizinan')
         ->where('status', $sakit)
@@ -87,7 +82,6 @@ class AdminController extends Controller
         ->whereYear('tgl_izin', $tahun)
         ->count();
 
-        // LOGIKA APPROVAL PERIZINAN
         $approval = "Sudah Tervalidasi";
         $approvalPerizinan = DB::table('perizinan')
         ->where('status_approved', $approval)
@@ -100,7 +94,6 @@ class AdminController extends Controller
         ->whereYear('tgl_izin', $tahun)
         ->count();
 
-        // LOGIKA BELUM APPROVAL (Membaca NULL atau tulisan 'Belum Tervalidasi')
         $belumApproval = DB::table('perizinan')
         ->where(function($query) {
             $query->whereNull('status_approved')
@@ -118,7 +111,6 @@ class AdminController extends Controller
         ->whereYear('tgl_izin', $tahun)
         ->count();
 
-        // LOGIKA ABSEN TERCEPAT (Ranking 5)
         $topFastAbsen = DB::table('absen')
         ->select('absen.*', 'nama_lengkap', 'jabatan', 'jam_in','foto_in','foto_out','jam_out')
         ->join('pegawai', 'absen.nip', '=', 'pegawai.NIP')
@@ -135,31 +127,29 @@ class AdminController extends Controller
     }
 
     public function dataKaryawan(Request $request){
-      
-        $query = ModelKaryawan::query();
-        $query->orderBy('nama_lengkap');
-    
+        $query = DB::table('pegawai')->orderBy('nama_lengkap');
+        
         if(!empty($request->nama_karyawan)){
             $query->where('nama_lengkap', 'like', '%' . $request->nama_karyawan . '%');
         }
-    
-        $karyawan = $query->paginate(2);
-
-        $dataKaryawan = DB::table('pegawai')->get();
-        return view('admin.dataKaryawan', compact('dataKaryawan', 'karyawan'));
+        
+        $dataKaryawan = $query->paginate(5);
+        $dataKaryawan->appends($request->all());
+        
+        return view('admin.dataKaryawan', compact('dataKaryawan'));
     }
 
-    public function addKaryawan (Request $request){
+    public function addKaryawan(Request $request)
+    {
         $validator = Validator::make($request->all(), [
-            'NIP' => 'required',
             'nama' => 'required',
             'jabatan' => 'required',
+            'no_hp' => 'required|unique:pegawai,no_hp',
+            'email' => 'required|email|unique:pegawai,email',
             'password' => 'required',
         ], [
-            'NIP.required' => 'Kolom Nomor Induk Karyawan wajib diisi.',
-            'nama.required' => 'Kolom Nama Lengkap Karyawan wajib diisi.',
-            'jabatan.required' => 'Kolom Jabatan Karyawan wajib diisi.',
-            'password.required' => 'Kolom Password wajib diisi.',
+            'no_hp.unique' => 'GAGAL: Nomor HP sudah digunakan oleh peserta lain!',
+            'email.unique' => 'GAGAL: Alamat Email sudah terdaftar!',
         ]);
 
         if ($validator->fails()) {
@@ -168,79 +158,127 @@ class AdminController extends Controller
                 ->withInput();
         }
 
-        $cekNip = DB::table('pegawai')->where('NIP', $request->input('NIP'))->exists();
-        if ($cekNip) {
-            return redirect('/dataKaryawan')->with('delete', 'Gagal Simpan! NIP ' . $request->input('NIP') . ' sudah terdaftar di sistem.');
+        // ========================================================
+        // MESIN PEMBUAT NIP BERURUTAN OTOMATIS (Prefix: 3174)
+        // ========================================================
+        $prefix = '3174';
+        
+        // Cari NIP terakhir di database yang berawalan 3174
+        $lastPegawai = DB::table('pegawai')
+            ->where('NIP', 'LIKE', $prefix . '%')
+            ->orderBy('NIP', 'desc')
+            ->first();
+
+        if ($lastPegawai) {
+            // Jika ketemu, ambil urutan di belakangnya lalu tambah 1
+            $lastUrut = (int) substr($lastPegawai->NIP, strlen($prefix));
+            $nextUrut = $lastUrut + 1;
+            
+            // Format ulang dengan tambahan angka 0 di depan
+            $generateNip = $prefix . str_pad($nextUrut, 2, '0', STR_PAD_LEFT);
+        } else {
+            // Jika belum ada data sama sekali, mulai dari 317401
+            $generateNip = $prefix . '01';
         }
 
+        // SELALU MASUKKAN KE TABEL PEGAWAI
         DB::table('pegawai')->insert([
-            'NIP' => $request->input('NIP'),
+            'NIP' => $generateNip,
             'nama' => $request->input('nama'), 
             'nama_lengkap' => $request->input('nama'),
             'jabatan' => $request->input('jabatan'),
-            'no_hp' => $request->input('no_hp'), // PERBAIKAN: Menambahkan insert Nomor HP
-            'email' => $request->input('email'), // PERBAIKAN: Menambahkan insert Email
+            'no_hp' => $request->input('no_hp'), 
+            'email' => $request->input('email'),
+            'jenis_kelamin' => $request->input('jenis_kelamin'),
+            'alamat' => $request->input('alamat'),
             'password' => bcrypt($request->input('password')), 
             'created_at' => now(),
             'updated_at' => now(),
         ]);
 
-        return redirect('/dataKaryawan')->with('success', 'Data Karyawan berhasil Ditambahkan.');
+        // JIKA DIA ADMIN/MENTOR, BUATKAN JUGA AKUN DI TABEL USERS (DASHBOARD ADMIN)
+        if ($request->input('jabatan') == 'Admin/Mentor') {
+            DB::table('users')->insert([
+                'name' => $request->input('nama'),
+                'nip' => $generateNip,
+                'email' => $request->input('email'),
+                'password' => bcrypt($request->input('password')),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        return redirect('/dataKaryawan')->with('success', 'Berhasil! Peserta ditambahkan dengan NIP: ' . $generateNip);
     }
 
     public function editKaryawan(Request $request, $nip)
     {
-        $this->validate($request, [
+        $validator = Validator::make($request->all(), [
             'nama' => 'required',
             'jabatan' => 'required',
+            'no_hp' => 'required|unique:pegawai,no_hp,'.$nip.',NIP',
+        ], [
+            'no_hp.unique' => 'GAGAL UPDATE: Nomor HP tersebut sudah dipakai peserta lain!',
         ]);
+
+        if ($validator->fails()) {
+            return redirect('/dataKaryawan')
+                ->withErrors($validator)
+                ->withInput();
+        }
 
         DB::table('pegawai')->where('NIP', $nip)->update([
             'nama_lengkap' => $request->input('nama'),
             'jabatan' => $request->input('jabatan'),
-            'no_hp' => $request->input('no_hp'), // Menambahkan update Nomor HP
+            'no_hp' => $request->input('no_hp'),
+            'jenis_kelamin' => $request->input('jenis_kelamin'),
+            'alamat' => $request->input('alamat'),
             'updated_at' => now(),
         ]);
 
-        return redirect('/dataKaryawan')->with('edit', 'Data Karyawan berhasil diubah');
+        return redirect('/dataKaryawan')->with('edit', 'Data Peserta Magang berhasil diperbarui');
     }
 
     public function deleteKaryawan($nip)
     {
         DB::table('pegawai')->where('NIP', $nip)->delete();
-        return redirect('/dataKaryawan')->with('delete', 'Data Karyawan berhasil dihapus');
+        // Optional: Jika dia admin, hapus juga dari tabel users agar tidak bisa login admin lagi
+        DB::table('users')->where('nip', $nip)->delete();
+        
+        return redirect('/dataKaryawan')->with('delete', 'Data Peserta Magang berhasil dihapus');
     }
 
-    public function monitoringAbsen()
+    public function monitoringAbsen(Request $request)
     {
+        $tanggal = $request->input('search', date('Y-m-d'));
         $presensi = DB::table('absen')
-            // PERBAIKAN: Sertakan 'pegawai.NIP' agar view tidak error
-            ->select('absen.*', 'pegawai.nama_lengkap', 'pegawai.NIP')
+            ->select('absen.*', 'pegawai.nama_lengkap', 'pegawai.jabatan', 'pegawai.NIP')
             ->join('pegawai', 'absen.nip', '=', 'pegawai.NIP')
+            ->where('tgl_absen', $tanggal) 
+            ->orderBy('absen.jam_in', 'desc')
             ->get();
-        return view('admin.monitoring', compact('presensi'));
+            
+        return view('admin.monitoring', compact('presensi', 'tanggal'));
     }
 
     public function getMonitoring(Request $request)
     {
         if($request->has('search')){
             $presensi = DB::table('absen')
-            // PERBAIKAN: Tarik 'pegawai.NIP' agar terbaca dengan huruf besar
             ->select('absen.*', 'pegawai.nama_lengkap', 'pegawai.jabatan', 'absen.jam_in','absen.foto_in','absen.foto_out','absen.jam_out', 'pegawai.NIP')
-            // PERBAIKAN: Gunakan 'absen.nip' (huruf kecil) menyesuaikan database aslinya
             ->join('pegawai', 'absen.nip', '=', 'pegawai.NIP')
             ->where('tgl_absen', 'LIKE', '%' .$request->search. '%')
             ->get();
         }else{
             $presensi = "Silahkan Masukkan Tanggal Absensi yang Anda ingin lihat.";
         }
-
         return view('admin.getMonitoring', compact('presensi'));
     }
 
     public function monitoringPerizinan(Request $request){
-        $dataKaryawan = ModelIzin::with('pegawai')->get();
+        $dataKaryawan = ModelIzin::with('pegawai')->orderBy('id', 'desc')->paginate(5);
         $countData = DB::table('perizinan')->count();
+        
         return view('admin.monitoringIzin', compact('dataKaryawan', 'countData'));
     }
 
@@ -253,30 +291,33 @@ class AdminController extends Controller
         }else{
             $dataKaryawan = "Tidak Ditemukan.";
         }
-
         return view('admin.karyawanGetName', compact('dataKaryawan'));
     }
 
-    // PERBAIKAN UTAMA: Fitur kirim email dimatikan total agar proses bypass lancar tanpa minta password SMTP
-    public function perizinanKaryawan (Request $request, $id)
+    public function perizinanKaryawan(Request $request, $id)
     {
         $izin = ModelIzin::where('id', $id)->first();
 
-        // Menyimpan status persetujuan baru langsung ke tabel database
-        $izin->status_approved = $request->input('status_approved');
-        $izin->update();
+        if ($request->input('status_approved') == 'Ditolak') {
+            $izin->status_approved = 'Ditolak: ' . $request->input('alasan_tolak');
+        } else {
+            $izin->status_approved = 'Sudah Tervalidasi';
+        }
         
-        // Baris kode pengiriman email dinonaktifkan secara permanen
-        // $emailKaryawan = $request->input('field_email');
-        // Mail::to($emailKaryawan)->send(new Izin($izin));
+        $izin->update();
         
         return redirect('/monitoring/perizinan')->with('success', 'Data Perizinan berhasil divalidasi');
     }
 
     public function laporanAbsensi()
     {
-        $karyawan = DB::table('pegawai')->orderBy('nama_lengkap')->get();
+        $karyawan = DB::table('pegawai')
+            ->where('jabatan', 'Peserta Magang')
+            ->orderBy('NIP', 'asc') 
+            ->get();
+            
         $namaBulan = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        
         return view('admin.laporanAbsensi', compact('namaBulan', 'karyawan')); 
     }
 
@@ -286,13 +327,15 @@ class AdminController extends Controller
         $bulan = $request->bulan;
         $tahun = $request->tahun;
         $namaBulan = ["", "Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+        
         $karyawan = DB::table('pegawai')->where('NIP', $nip)->first();
+        
         $absen = DB::table('absen')
         ->where('nip', $nip)
         ->whereRaw('MONTH(tgl_absen)="' . $bulan . '"')
         ->whereRaw('YEAR(tgl_absen)="' . $tahun . '"')
         ->get();
-
+        
         $hadir = DB::table('absen')
                 ->where('nip', $nip)
                 ->whereRaw('MONTH(tgl_absen)="' . $bulan . '"')
@@ -312,7 +355,6 @@ class AdminController extends Controller
             ->whereRaw('YEAR(tgl_izin)="' . $tahun . '"')
             ->where('status', $statusIzin)
             ->get();
-
         $jumlahIzin = $izin->count();
 
         $statusSakit = "Sakit";
@@ -322,7 +364,6 @@ class AdminController extends Controller
         ->whereRaw('YEAR(tgl_izin)="' . $tahun . '"')
         ->where('status', $statusSakit)
         ->get();
-
         $jumlahSakit = $sakit->count();
 
         $statusTelat = "Terlambat";
@@ -331,7 +372,6 @@ class AdminController extends Controller
         ->whereRaw('YEAR(tgl_absen)="' . $tahun . '"')
         ->where('status', $statusTelat)
         ->get();
-
         $jumlahTelat = $telat->count();
 
         $statusOntime = "Tepat Waktu";
@@ -340,7 +380,6 @@ class AdminController extends Controller
         ->whereRaw('YEAR(tgl_absen)="' . $tahun . '"')
         ->where('status', $statusOntime)
         ->get();
-
         $jumlahOntime = $ontime->count();
 
         $dataPerizinan = DB::table('perizinan')
@@ -348,7 +387,7 @@ class AdminController extends Controller
                 ->whereRaw('MONTH(tgl_izin)="' . $bulan . '"')
                 ->whereRaw('YEAR(tgl_izin)="' . $tahun . '"')
                 ->get();
-
+                
         return view('admin.cetakLaporan', compact('nip','bulan', 'karyawan', 'namaBulan','tahun','jumlahTelat', 'jumlahIzin', 'jumlahOntime', 'jumlahTelat', 'jumlahSakit','cekIzin', 'absen','hadir','dataPerizinan'));
     }
 
@@ -435,7 +474,7 @@ class AdminController extends Controller
             ->whereYear('tgl_izin', '=', $tahun)
             ->groupBy('perizinan.NIP', 'nama_lengkap')
             ->get();
-        
+            
         $statusTelat = "Terlambat";
         $pegawaiTerlambat = DB::table('absen')
             ->select('pegawai.NIP', 'pegawai.nama_lengkap', DB::raw('COUNT(*) as totalTelat'))
@@ -445,7 +484,6 @@ class AdminController extends Controller
             ->groupBy('pegawai.NIP', 'pegawai.nama_lengkap')
             ->orderByDesc('totalTelat')
             ->first();
-
         $jumlahTelat = $pegawaiTerlambat ? $pegawaiTerlambat->totalTelat : 0;
 
         $statusIzin = "Izin";
@@ -457,7 +495,6 @@ class AdminController extends Controller
             ->groupBy('pegawai.NIP', 'pegawai.nama_lengkap')
             ->orderByDesc('totalIzin')
             ->first();
-
         $jumlahIzin = $pegawaiIzin ? $pegawaiIzin->totalIzin : 0;
 
         $statusSakit = "Sakit";
@@ -469,23 +506,26 @@ class AdminController extends Controller
             ->groupBy('pegawai.NIP', 'pegawai.nama_lengkap')
             ->orderByDesc('totalSakit')
             ->first();
-
         $jumlahSakit = $pegawaiSakit ? $pegawaiSakit->totalSakit : 0;
 
         return view('admin.cetakRekap', compact('bulan','namaBulan','tahun','rekap','jumlahTelat','pegawaiTerlambat','pegawaiIzin','pegawaiSakit','Rekapizin'));
     }
 
-    // ==========================================
-    // FUNGSI MONITORING E-FORM (DOKUMENTASI HARIAN)
-    // ==========================================
     public function monitoringEform(Request $request)
     {
-        $dataEform = DB::table('dokumentasi_harian') 
-            ->select('dokumentasi_harian.*', 'pegawai.nama_lengkap', 'pegawai.jabatan', 'pegawai.NIP')
+        // MERUBAH GET() MENJADI PAGINATE(5) UNTUK TAMPILAN 5 PER HALAMAN
+        $dataEform = DB::table('dokumentasi_harian')
+             ->select('dokumentasi_harian.*', 'pegawai.nama_lengkap', 'pegawai.jabatan', 'pegawai.NIP')
             ->join('pegawai', 'dokumentasi_harian.nip', '=', 'pegawai.NIP')
             ->orderBy('dokumentasi_harian.id', 'desc') 
-            ->get();
+            ->paginate(5);
             
         return view('admin.monitoringEform', compact('dataEform'));
+    }
+
+    public function logoutAdmin()
+    {
+        Auth::guard('admin')->logout();
+        return redirect('/')->with('sukses', 'Anda telah berhasil Logout dari Portal Admin.');
     }
 }

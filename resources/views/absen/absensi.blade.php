@@ -7,12 +7,13 @@
             <ion-icon name="chevron-back-outline"></ion-icon>
         </a>
     </div>
-    <div class="pageTitle">Absensi</div>
+    <div class="pageTitle">Live Absensi GPS</div>
     <div class="right"></div>
 </div>
 @endsection
 
 <style>
+    /* Menggunakan CSS Bawaan Asli Agar Proporsional dan Muat 1 Layar */
     .webcam,
     .webcam video{
         display : inline-block;
@@ -21,7 +22,11 @@
         height : auto !important;
         border-radius : 15px;
     }
-    #map { height: 180px; }
+    #map { 
+        height: 180px; 
+        border-radius: 15px;
+        margin-bottom: 20px;
+    }
 </style>
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
@@ -76,17 +81,17 @@
 
     function successCallback(position){
         lokasi.value = position.coords.latitude+","+position.coords.longitude;
-        var map = L.map('map').setView([position.coords.latitude, position.coords.longitude], 13);
+        var map = L.map('map').setView([position.coords.latitude, position.coords.longitude], 15);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
-            attribution: '&copy; <a href="http://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            attribution: '&copy; OpenStreetMap'
         }).addTo(map);
         var marker = L.marker([position.coords.latitude, position.coords.longitude]).addTo(map);
-        var circle = L.circle([-6.229728, 106.745610], {
+        var circle = L.circle([-6.1829160597050175, 106.84289979071363], {
             color: 'red',
             fillColor: '#f03',
             fillOpacity: 0.5,
-            radius: 50
+            radius: 100
         }).addTo(map);
     }
 
@@ -101,10 +106,20 @@
     const formattedTime = getCurrentTimeFormatted();
 
     function errorsCallback(){
-        alert('Gagal mengambil lokasi GPS. Pastikan izin lokasi aktif!');
+        Swal.fire({
+            icon: 'error',
+            title: 'GPS Tidak Ditemukan!',
+            text: 'Gagal mengambil lokasi GPS. Pastikan izin lokasi (Location) aktif di browser Anda!',
+            confirmButtonColor: '#e11d48'
+        });
     }
 
     $('#takeabsen').click(function(e){
+        // Mencegah double klik
+        var originalBtn = $(this).html();
+        $(this).html('<ion-icon name="sync-outline" class="spin"></ion-icon> Memproses...');
+        $(this).prop('disabled', true);
+
         Webcam.snap(function(uri) {
             image = uri;
         });
@@ -122,22 +137,29 @@
             cache: false,
             success: function(response){
                 if(response.success){
-                    var message = 'Absen Berhasil! Terima kasih dan Selamat Bekerja';
-                    if (response.type === 'out') {
-                        message = 'Absen Pulang Berhasil! Terima kasih dan Selamat Istirahat';
-                    }
+                    // MENGAMBIL PESAN PINTAR DARI CONTROLLER (Keterlambatan/Lama Kerja)
+                    var message = response.message || 'Absen Berhasil!'; 
+                    
                     Swal.fire({
                         title: 'Notifikasi',
-                        text: message,
+                        html: message.replace(/\n/g, '<br>'), 
                         icon: 'success',
+                        confirmButtonColor: '#10b981',
                         confirmButtonText: 'Ok'
+                    }).then((result) => {
+                        location.href = '/dashboard';
                     });
+
                     setTimeout(function(){
                         location.href = '/dashboard';
-                    }, 3000);
+                    }, 4000);
                 }
             },
             error: function(xhr) {
+                // Kembalikan tombol seperti semula jika gagal
+                $('#takeabsen').html(originalBtn);
+                $('#takeabsen').prop('disabled', false);
+
                 var res = xhr.responseJSON;
                 var errorMsg = 'Terjadi kesalahan sistem. Silahkan coba lagi.';
                 
@@ -147,8 +169,9 @@
 
                 Swal.fire({
                     title: 'Absen Ditolak!',
-                    text: errorMsg,
+                    html: errorMsg.replace(/\n/g, '<br>'), 
                     icon: 'error',
+                    confirmButtonColor: '#e11d48',
                     confirmButtonText: 'Ok Mengerti'
                 });
             }

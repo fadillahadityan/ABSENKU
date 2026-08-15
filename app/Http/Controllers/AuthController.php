@@ -1,51 +1,43 @@
-<?php
+<?php 
+namespace App\Http\Controllers; 
 
-namespace App\Http\Controllers;
+use Illuminate\Http\Request; 
+use Illuminate\Support\Facades\Auth; 
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Hash;
-
-class AuthController extends Controller
+class AuthController extends Controller 
 {
-    public function LoginKaryawan(Request $request)
+    // SATU FUNGSI PINTAR UNTUK SEMUA LOGIN
+    public function prosesLogin(Request $request)
     {
-        if(Auth::guard('karyawan')->attempt([
-            'NIP' => $request -> NIP,
-            'password' => $request->password,
-            ])){
+        $credentials = $request->only('email', 'password');
+
+        // 1. Sistem mencoba login sebagai ADMIN terlebih dahulu
+        if (Auth::guard('admin')->attempt($credentials)) {
+            return redirect('/dashboardAdmin');
+        }
+
+        // 2. Jika gagal, sistem mencoba login sebagai KARYAWAN
+        if (Auth::guard('karyawan')->attempt($credentials)) {
             return redirect('/dashboard');
-           }else{
-            return redirect('/')->with(['warning' => 'NIP atau Password Anda tidak terdaftar.']);
-           }
+        }
+
+        // 3. Jika kedua-duanya gagal (Email/Password salah)
+        return redirect('/')->with(['warning' => 'Login Gagal! Email atau Password Anda tidak terdaftar.']);
     }
 
     public function LogoutKaryawan()
     {
         if(Auth::guard('karyawan')->check()){
             Auth::guard('karyawan')->logout();
-            return redirect('/');
+            return redirect('/')->with(['sukses' => 'Anda berhasil logout.']);
         }
-    }
-
-    public function LoginAdmin(Request $request)
-    {
-        // Kembali ke setelan asli: membaca input email dari form HTML
-        if(Auth::guard('admin')->attempt([
-            'email' => $request -> email,
-            'password' => $request->password,
-            ])){
-            return redirect('/dashboardAdmin');
-           }else{
-            return redirect('/portal')->with(['warning' => 'Email atau Password Anda tidak terdaftar.']);
-           }
     }
 
     public function LogoutAdmin()
     {
         if(Auth::guard('admin')->check()){
             Auth::guard('admin')->logout();
-            return redirect('/portal')->with(['sukses' => 'Anda Berhasil Logout.']);;
+            return redirect('/')->with(['sukses' => 'Anda berhasil logout dari Portal Admin.']);
         }
     }
 }
